@@ -13,14 +13,13 @@ public static class TimeSpanExtension
     /// <param name="timeSpan">The <see cref="System.TimeSpan"/> to convert.</param>
     /// <returns>A string representing the time in short time format (e.g., "10:00 PM").</returns>
     /// <remarks>
-    /// This method leverages <see cref="System.DateTime.ToShortTimeString"/> to format the <see cref="System.TimeSpan"/>
-    /// as if it were a time of day today. This can be useful for displaying time spans that represent time of day in a user-friendly format.
+    /// Wraps positive and negative durations into a single day and displays the hour and minute.
     /// </remarks>
     [Pure]
     public static string ToShortTime(this System.TimeSpan timeSpan)
     {
         // Ensure the TimeSpan is within a 24-hour period to handle cases where TimeSpan is longer than a day.
-        var totalMinutes = (int)((timeSpan.TotalMinutes % (24 * 60) + 24 * 60) % (24 * 60));
+        int totalMinutes = (int)(AdjustClockTime(timeSpan, 0).Ticks / System.TimeSpan.TicksPerMinute);
         int hours = totalMinutes / 60;
         int minutes = totalMinutes % 60;
 
@@ -145,6 +144,13 @@ public static class TimeSpanExtension
     [Pure]
     public static string ToDisplayFormat(this System.TimeSpan timeSpan, bool compact = true)
     {
+        if (timeSpan.Ticks <= -System.TimeSpan.TicksPerMillisecond)
+        {
+            // MinValue's magnitude exceeds MaxValue by one tick, below display precision.
+            var magnitude = timeSpan == System.TimeSpan.MinValue ? System.TimeSpan.MaxValue : timeSpan.Negate();
+            return "-" + magnitude.ToDisplayFormat(compact);
+        }
+
         long ticks = timeSpan.Ticks;
 
         if (ticks < System.TimeSpan.TicksPerMillisecond)
@@ -153,7 +159,7 @@ public static class TimeSpanExtension
         if (ticks < System.TimeSpan.TicksPerSecond)
         {
             double milliseconds = timeSpan.TotalMilliseconds;
-            return compact ? $"{milliseconds}ms" : $"{milliseconds} milliseconds";
+            return compact ? $"{milliseconds}ms" : $"{milliseconds} {(milliseconds == 1 ? "millisecond" : "milliseconds")}";
         }
 
         int seconds = timeSpan.Seconds;

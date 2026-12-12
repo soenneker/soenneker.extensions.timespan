@@ -14,6 +14,15 @@ public class TimeSpanExtensionTests : UnitTest
     }
 
     [Test]
+    public void Durations_preserve_sign_and_clock_time_uses_exact_ticks()
+    {
+        System.TimeSpan.FromMinutes(-90).ToDisplayFormat().Should().Be("-1h 30m");
+        System.TimeSpan.MinValue.ToDisplayFormat().Should().Be("-" + System.TimeSpan.MaxValue.ToDisplayFormat());
+        System.TimeSpan.FromMilliseconds(1).ToDisplayFormat(false).Should().Be("1 millisecond");
+        System.TimeSpan.FromTicks(10_000_000L * System.TimeSpan.TicksPerDay - 1).ToShortTime().Should().Be("11:59 PM");
+    }
+
+    [Test]
     [Arguments(0, 0, "12:00 AM")] // Midnight
     [Arguments(1, 15, "1:15 AM")] // Early morning
     [Arguments(12, 0, "12:00 PM")] // Noon
