@@ -144,14 +144,15 @@ public static class TimeSpanExtension
     [Pure]
     public static string ToDisplayFormat(this System.TimeSpan timeSpan, bool compact = true)
     {
-        if (timeSpan.Ticks <= -System.TimeSpan.TicksPerMillisecond)
+        long ticks = timeSpan.Ticks;
+        string sign = string.Empty;
+        if (ticks < 0)
         {
             // MinValue's magnitude exceeds MaxValue by one tick, below display precision.
-            var magnitude = timeSpan == System.TimeSpan.MinValue ? System.TimeSpan.MaxValue : timeSpan.Negate();
-            return "-" + magnitude.ToDisplayFormat(compact);
+            timeSpan = timeSpan == System.TimeSpan.MinValue ? System.TimeSpan.MaxValue : timeSpan.Negate();
+            ticks = timeSpan.Ticks;
+            sign = "-";
         }
-
-        long ticks = timeSpan.Ticks;
 
         if (ticks < System.TimeSpan.TicksPerMillisecond)
             return "0s";
@@ -159,35 +160,35 @@ public static class TimeSpanExtension
         if (ticks < System.TimeSpan.TicksPerSecond)
         {
             double milliseconds = timeSpan.TotalMilliseconds;
-            return compact ? $"{milliseconds}ms" : $"{milliseconds} {(milliseconds == 1 ? "millisecond" : "milliseconds")}";
+            return compact ? $"{sign}{milliseconds}ms" : $"{sign}{milliseconds} {(milliseconds == 1 ? "millisecond" : "milliseconds")}";
         }
 
         int seconds = timeSpan.Seconds;
         if (ticks < System.TimeSpan.TicksPerMinute)
-            return compact ? $"{seconds}s" : $"{seconds} {(seconds == 1 ? "second" : "seconds")}";
+            return compact ? $"{sign}{seconds}s" : $"{sign}{seconds} {(seconds == 1 ? "second" : "seconds")}";
 
         int minutes = timeSpan.Minutes;
         if (ticks < System.TimeSpan.TicksPerHour)
             return compact
-                ? $"{minutes}m {seconds}s"
-                : $"{minutes} {(minutes == 1 ? "minute" : "minutes")}, {seconds} {(seconds == 1 ? "second" : "seconds")}";
+                ? $"{sign}{minutes}m {seconds}s"
+                : $"{sign}{minutes} {(minutes == 1 ? "minute" : "minutes")}, {seconds} {(seconds == 1 ? "second" : "seconds")}";
 
         int hours = timeSpan.Hours;
         if (ticks < System.TimeSpan.TicksPerDay)
             return compact
-                ? $"{hours}h {minutes}m"
-                : $"{hours} {(hours == 1 ? "hour" : "hours")}, {minutes} {(minutes == 1 ? "minute" : "minutes")}";
+                ? $"{sign}{hours}h {minutes}m"
+                : $"{sign}{hours} {(hours == 1 ? "hour" : "hours")}, {minutes} {(minutes == 1 ? "minute" : "minutes")}";
 
         int totalDays = timeSpan.Days;
         if (totalDays < 365)
             return compact
-                ? $"{totalDays}d {hours}h"
-                : $"{totalDays} {(totalDays == 1 ? "day" : "days")}, {hours} {(hours == 1 ? "hour" : "hours")}";
+                ? $"{sign}{totalDays}d {hours}h"
+                : $"{sign}{totalDays} {(totalDays == 1 ? "day" : "days")}, {hours} {(hours == 1 ? "hour" : "hours")}";
 
         int years = totalDays / 365;
         int days = totalDays % 365;
 
-        return compact ? $"{years}y {days}d" : $"{years} {(years == 1 ? "year" : "years")}, {days} {(days == 1 ? "day" : "days")}";
+        return compact ? $"{sign}{years}y {days}d" : $"{sign}{years} {(years == 1 ? "year" : "years")}, {days} {(days == 1 ? "day" : "days")}";
     }
 
     /// <summary>
@@ -198,17 +199,36 @@ public static class TimeSpanExtension
     [Pure]
     public static string ToHourMinuteSecondString(this System.TimeSpan timeSpan)
     {
-        return timeSpan.ToString(@"hh\:mm\:ss");
+        return string.Create(8, timeSpan, static (text, value) =>
+        {
+            WritePair(text, value.Hours);
+            text[2] = ':';
+            WriteMinutesAndSeconds(text[3..], value);
+        });
     }
 
     /// <summary>
-    /// Converts a time span into a string formatted as hours, minutes, and seconds.
+    /// Converts a time span into a string formatted as minutes and seconds.
     /// </summary>
     /// <param name="timeSpan">Represents a duration of time that will be formatted into a string.</param>
-    /// <returns>A string representation of the time span in the format 'hh:mm:ss'.</returns>
+    /// <returns>A string representation of the time span in the format 'mm:ss'.</returns>
     [Pure]
     public static string ToMinuteSecondString(this System.TimeSpan timeSpan)
     {
-        return timeSpan.ToString(@"mm\:ss");
+        return string.Create(5, timeSpan, static (text, value) => WriteMinutesAndSeconds(text, value));
+    }
+
+    private static void WriteMinutesAndSeconds(System.Span<char> text, System.TimeSpan value)
+    {
+        WritePair(text, value.Minutes);
+        text[2] = ':';
+        WritePair(text[3..], value.Seconds);
+    }
+
+    private static void WritePair(System.Span<char> text, int component)
+    {
+        int number = System.Math.Abs(component);
+        text[0] = (char)('0' + number / 10);
+        text[1] = (char)('0' + number % 10);
     }
 }
