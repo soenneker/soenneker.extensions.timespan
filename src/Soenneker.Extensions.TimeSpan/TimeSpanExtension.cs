@@ -29,11 +29,20 @@ public static class TimeSpanExtension
         if (displayHours == 0)
             displayHours = 12; // Adjust for 12 AM/PM readability
 
-        // Determine AM or PM based on the original hour value.
-        string amPm = hours < 12 ? "AM" : "PM";
+        return string.Create(displayHours < 10 ? 7 : 8, (displayHours, minutes, hours), static (text, state) =>
+        {
+            int colon = text.Length - 6;
+            if (colon == 2)
+                WritePair(text, state.displayHours);
+            else
+                text[0] = (char)('0' + state.displayHours);
 
-        // Return the formatted string.
-        return $"{displayHours}:{minutes:00} {amPm}";
+            text[colon] = ':';
+            WritePair(text[(colon + 1)..], state.minutes);
+            text[^3] = ' ';
+            text[^2] = state.hours < 12 ? 'A' : 'P';
+            text[^1] = 'M';
+        });
     }
 
     /// <summary>
@@ -127,8 +136,11 @@ public static class TimeSpanExtension
         if (normalizedTicks < 0)
             normalizedTicks += ticksPerDay;
 
-        long adjustedTicks = (normalizedTicks + offsetTicks) % ticksPerDay;
-        if (adjustedTicks < 0)
+        // A time-zone offset is less than a day, so one correction suffices.
+        long adjustedTicks = normalizedTicks + offsetTicks;
+        if (adjustedTicks >= ticksPerDay)
+            adjustedTicks -= ticksPerDay;
+        else if (adjustedTicks < 0)
             adjustedTicks += ticksPerDay;
 
         return new System.TimeSpan(adjustedTicks);
