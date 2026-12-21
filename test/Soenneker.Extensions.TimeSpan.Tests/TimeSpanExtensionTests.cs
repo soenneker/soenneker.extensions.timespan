@@ -168,4 +168,28 @@ public class TimeSpanExtensionTests : UnitTest
 
         result.Should().Be(System.TimeSpan.FromHours(22));
     }
+
+    [Test]
+    [Arguments(-1, "-1ms", "-1 millisecond")]
+    [Arguments(999, "999ms", "999 milliseconds")]
+    [Arguments(1000, "1s", "1 second")]
+    [Arguments(-59999, "-59s", "-59 seconds")]
+    [Arguments(60000, "1m 0s", "1 minute, 0 seconds")]
+    [Arguments(121000, "2m 1s", "2 minutes, 1 second")]
+    [Arguments(3660000, "1h 1m", "1 hour, 1 minute")]
+    [Arguments(90000000, "1d 1h", "1 day, 1 hour")]
+    public void Display_units_keep_sign_and_pluralization(int milliseconds, string compact, string longForm)
+    {
+        var duration = System.TimeSpan.FromMilliseconds(milliseconds);
+        duration.ToDisplayFormat().Should().Be(compact);
+        duration.ToDisplayFormat(false).Should().Be(longForm);
+    }
+
+    [Test]
+    public void Display_years_handle_the_full_tick_range()
+    {
+        System.TimeSpan.FromDays(366).ToDisplayFormat(false).Should().Be("1 year, 1 day");
+        System.TimeSpan.MaxValue.ToDisplayFormat().Should().Be("29247y 44d");
+        System.TimeSpan.MinValue.ToDisplayFormat(false).Should().Be("-29247 years, 44 days");
+    }
 }

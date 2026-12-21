@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics.Contracts;
 
 namespace Soenneker.Extensions.TimeSpan;
@@ -171,49 +172,90 @@ public static class TimeSpanExtension
 
         if (ticks < System.TimeSpan.TicksPerSecond)
         {
-            double milliseconds = timeSpan.TotalMilliseconds;
-            return compact ? $"{sign}{milliseconds}ms" : $"{sign}{milliseconds} {(milliseconds == 1 ? "millisecond" : "milliseconds")}";
+            if (ticks % System.TimeSpan.TicksPerMillisecond == 0)
+            {
+                int whole = timeSpan.Milliseconds;
+                return FormatSingle(sign, whole, compact ? "ms" : whole == 1 ? " millisecond" : " milliseconds");
+            }
+
+            return FormatFractionalMilliseconds(sign, timeSpan.TotalMilliseconds, compact);
         }
 
-        int seconds = timeSpan.Seconds;
         if (ticks < System.TimeSpan.TicksPerMinute)
         {
-            if (!compact)
-                return $"{sign}{seconds} {(seconds == 1 ? "second" : "seconds")}";
-
-            return string.Create(sign.Length + (seconds < 10 ? 2 : 3), (sign, seconds), static (text, state) =>
-            {
-                if (state.sign.Length != 0)
-                    text[0] = '-';
-                if (state.seconds >= 10)
-                    text[^3] = (char)('0' + state.seconds / 10);
-                text[^2] = (char)('0' + state.seconds % 10);
-                text[^1] = 's';
-            });
+            int seconds = timeSpan.Seconds;
+            int slot = ((compact ? 0 : 2) + sign.Length) * 59 + seconds - 1;
+            return _seconds[slot] ??= FormatSingle(sign, seconds, compact ? "s" : seconds == 1 ? " second" : " seconds");
         }
 
-        int minutes = timeSpan.Minutes;
         if (ticks < System.TimeSpan.TicksPerHour)
-            return compact
-                ? $"{sign}{minutes}m {seconds}s"
-                : $"{sign}{minutes} {(minutes == 1 ? "minute" : "minutes")}, {seconds} {(seconds == 1 ? "second" : "seconds")}";
+            return FormatPair(sign, timeSpan.Minutes, timeSpan.Seconds, compact, "minute", "second");
 
-        int hours = timeSpan.Hours;
         if (ticks < System.TimeSpan.TicksPerDay)
-            return compact
-                ? $"{sign}{hours}h {minutes}m"
-                : $"{sign}{hours} {(hours == 1 ? "hour" : "hours")}, {minutes} {(minutes == 1 ? "minute" : "minutes")}";
+            return FormatPair(sign, timeSpan.Hours, timeSpan.Minutes, compact, "hour", "minute");
 
         int totalDays = timeSpan.Days;
         if (totalDays < 365)
-            return compact
-                ? $"{sign}{totalDays}d {hours}h"
-                : $"{sign}{totalDays} {(totalDays == 1 ? "day" : "days")}, {hours} {(hours == 1 ? "hour" : "hours")}";
+            return FormatPair(sign, totalDays, timeSpan.Hours, compact, "day", "hour");
 
-        int years = totalDays / 365;
-        int days = totalDays % 365;
+        return FormatPair(sign, totalDays / 365, totalDays % 365, compact, "year", "day");
+    }
 
-        return compact ? $"{sign}{years}y {days}d" : $"{sign}{years} {(years == 1 ? "year" : "years")}, {days} {(days == 1 ? "day" : "days")}";
+    // Each of the 59 whole seconds has two signs and two display styles.
+    private static readonly string?[] _seconds = new string?[59 * 4];
+
+    private static string FormatFractionalMilliseconds(string sign, double milliseconds, bool compact) =>
+        compact ? $"{sign}{milliseconds}ms" : $"{sign}{milliseconds} milliseconds";
+
+    private static string FormatSingle(string sign, int value, string suffix)
+    {
+        return string.Create(sign.Length + Digits(value) + suffix.Length, (sign, value, suffix), static (text, state) =>
+        {
+            if (state.sign.Length != 0)
+                text[0] = '-';
+
+            state.value.TryFormat(text[state.sign.Length..], out int written);
+            state.suffix.CopyTo(text[(state.sign.Length + written)..]);
+        });
+    }
+
+    private static string FormatPair(string sign, int major, int minor, bool compact, string first, string second)
+    {
+        int length = sign.Length + Digits(major) + Digits(minor) +
+                     (compact ? 3 : first.Length + second.Length + 4 + (major == 1 ? 0 : 1) + (minor == 1 ? 0 : 1));
+
+        return string.Create(length, (sign, major, minor, first, second, compact), static (text, state) =>
+        {
+            int pos = 0;
+            if (state.sign.Length != 0)
+                text[pos++] = '-';
+
+            pos += WriteUnit(text[pos..], state.major, state.first, state.compact);
+            if (!state.compact)
+                text[pos++] = ',';
+            text[pos++] = ' ';
+            WriteUnit(text[pos..], state.minor, state.second, state.compact);
+        });
+    }
+
+    // The largest component is TimeSpan.MaxValue expressed in whole years (29,247).
+    private static int Digits(int value) => value < 10 ? 1 : value < 100 ? 2 : value < 1000 ? 3 : value < 10000 ? 4 : 5;
+
+    private static int WriteUnit(Span<char> text, int value, string unit, bool compact)
+    {
+        value.TryFormat(text, out int pos);
+        if (compact)
+        {
+            text[pos++] = unit[0];
+            return pos;
+        }
+
+        text[pos++] = ' ';
+        unit.CopyTo(text[pos..]);
+        pos += unit.Length;
+        if (value != 1)
+            text[pos++] = 's';
+        return pos;
     }
 
     /// <summary>
