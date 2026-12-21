@@ -177,7 +177,20 @@ public static class TimeSpanExtension
 
         int seconds = timeSpan.Seconds;
         if (ticks < System.TimeSpan.TicksPerMinute)
-            return compact ? $"{sign}{seconds}s" : $"{sign}{seconds} {(seconds == 1 ? "second" : "seconds")}";
+        {
+            if (!compact)
+                return $"{sign}{seconds} {(seconds == 1 ? "second" : "seconds")}";
+
+            return string.Create(sign.Length + (seconds < 10 ? 2 : 3), (sign, seconds), static (text, state) =>
+            {
+                if (state.sign.Length != 0)
+                    text[0] = '-';
+                if (state.seconds >= 10)
+                    text[^3] = (char)('0' + state.seconds / 10);
+                text[^2] = (char)('0' + state.seconds % 10);
+                text[^1] = 's';
+            });
+        }
 
         int minutes = timeSpan.Minutes;
         if (ticks < System.TimeSpan.TicksPerHour)
